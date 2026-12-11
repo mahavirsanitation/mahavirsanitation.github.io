@@ -633,6 +633,7 @@ body.modal-open{overflow:hidden}
 .rcpt .r-logo{display:block;margin:0 auto 4px;height:40px;width:auto;max-width:100%;filter:grayscale(1) contrast(1.2)}
 .rcpt .r-logo.sq{height:44px}
 .rcpt.w58 .r-logo{height:30px}
+.rcpt .r-stamp{display:block;margin:4px auto;width:24mm;max-width:100%;height:auto}
 .rcpt .b{font-weight:700}
 .rcpt .big{font-size:14px;font-weight:800}
 .rcpt .sm{font-size:9px}
@@ -1705,7 +1706,7 @@ function dlvLine(d,gstOn){const a=num(d.dlv&&d.dlv.amt);if(!(a>0)||(gstOn&&d.dlv
 const dlvExtra=(d,gstOn)=>gstOn&&d.dlv&&d.dlv.gst===false&&num(d.dlv.amt)>0?r2(num(d.dlv.amt)):0;
 const shipOf=x=>{const o=x&&x.ship||{};const r={};for(const k of ["name","vehicle","lr","eway","address"]){const v=String(o[k]||"").trim();if(v)r[k]=v;}return Object.keys(r).length?r:null;};
 const isGoods=l=>l&&l.kind!=="delivery";
-function newDraft(type){const st=S.settings;return {id:null,type:type||"INV",ship:blankShip(),dlv:blankDlv(),noMode:st.noMode==="manual"?"manual":"auto",manualNo:"",no:null,seq:null,fy:null,series:null,date:todayISO(),origDate:null,time:null,party:{id:null,name:"",phone:"",address:"",gstin:"",state:""},pos:st.state||"",incl:!!st.incl&&!(st.mrpBill&&st.incl),mrp:!!(st.mrpBill&&st.incl),lines:[],pay:{mode:"cash",paid:null},note:"",ref:null,refNo:"",refType:"",src:null,rates:false,status:"active",created:null};}
+function newDraft(type){const st=S.settings;return {id:null,type:type||"INV",ship:blankShip(),dlv:blankDlv(),noMode:st.noMode==="manual"?"manual":"auto",manualNo:"",no:null,seq:null,fy:null,series:null,date:todayISO(),origDate:null,time:null,party:{id:null,name:"",phone:"",address:"",gstin:"",state:""},pos:st.state||"",incl:!!st.incl&&!(st.mrpBill&&st.incl),mrp:!!(st.mrpBill&&st.incl),lines:[],pay:{mode:"cash",paid:null},showPaidStamp:false,note:"",ref:null,refNo:"",refType:"",src:null,rates:false,status:"active",created:null};}
 function loadDraft(){
   try{const s=localStorage.getItem("sb-draft");if(!s)return null;const d=JSON.parse(s);if(!d||!Array.isArray(d.lines)||d.id)return null;
     const out=Object.assign(newDraft(["QT","DC","PI"].includes(d.type)?d.type:"INV"),d);out.party=Object.assign(newDraft().party,d.party||{});out.ship=Object.assign(blankShip(),d.ship||{});out.dlv=Object.assign(blankDlv(),d.dlv||{});out.pay=Object.assign({mode:"cash",paid:null},d.pay||{});out.lines=d.lines.filter(l=>l&&l.key);return out;}
@@ -1799,6 +1800,7 @@ VIEWS.new=function(el){
         <div class="pay" ${noPay?"hidden":""}>
           <div class="pay-modes" role="group" aria-label="Payment mode">${PAY_MODES.map(([m,l])=>`<button type="button" class="pill ${D.pay.mode===m?"on":""}" data-mode="${m}">${l}</button>`).join("")}</div>
           <div class="pay-row"><label for="bPaid">Received ₹</label><input class="in num" id="bPaid" inputmode="decimal" value="${D.pay.paid==null?"":esc(D.pay.paid)}" placeholder="Full amount"></div>
+          ${noPay?"":`<div class="field"><label for="bShowPaidStamp">Show PAID Stamp on Invoice?</label><select class="in" id="bShowPaidStamp"><option value="no">No</option><option value="yes" ${D.showPaidStamp===true?"selected":""}>Yes</option></select></div>`}
           <div id="payInfo"></div>
           <div id="payQR"></div>
         </div>
@@ -1870,6 +1872,8 @@ function bindNew(el){
   const rn=$("#bRefNo");if(rn)rn.oninput=e=>{D.refNo=e.target.value;afterDraftChange();};
   const rt2=$("#bRates");if(rt2)rt2.onchange=e=>{D.rates=e.target.checked;afterDraftChange();};
   el.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{D.pay.mode=b.dataset.mode;el.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("on",x===b));if(D.pay.paid!==null&&num(D.pay.paid)===0){D.pay.paid=null;$("#bPaid").value="";}recalc();afterDraftChange();});
+  const stamp=$("#bShowPaidStamp");
+  if(stamp)stamp.onchange=e=>{D.showPaidStamp=e.target.value==="yes";afterDraftChange();};
   $("#bPaid").oninput=e=>{D.pay.paid=e.target.value.trim()===""?null:e.target.value;recalc();afterDraftChange();};
   partyNote();gstinHint();
 }
@@ -2095,6 +2099,7 @@ async function saveBill(next){
       ship:shipOf(D),dlv:num(D.dlv&&D.dlv.amt)>0?{amt:r2(num(D.dlv.amt)),gst:c.gstOn?D.dlv.gst!==false:false,rate:num(D.dlv.rate)||18}:null,
       sum:calc.sum,pay:{mode:D.type!=="INV"?"":(D.pay.mode||"cash"),paid},
       status:D.status||"active",note:D.note.trim(),ref:D.ref||null,created:D.created||now,updated:now};
+    if(bill.type==="INV")bill.showPaidStamp=D.showPaidStamp===true;
     if(bill.type==="DC"){const rn=String(D.refNo||"").trim();const rd=rn?S.bills.find(x=>(x.type==="INV"||x.type==="QT"||x.type==="PI")&&String(x.no).toUpperCase()===rn.toUpperCase()):null;
       Object.assign(bill,{refNo:rn,refType:rd?rd.type:"",src:rd?rd.id:null,rates:!!D.rates,dlv:null});}
     if(!(await putDay(bill.date,"bills",bill.id,bill)))throw new Error("bill");
@@ -2119,6 +2124,7 @@ function draftFromBill(b,keep){
     ship:Object.assign(blankShip(),b.ship||{}),dlv:b.dlv?{amt:b.dlv.amt,gst:b.dlv.gst!==false,rate:num(b.dlv.rate)||18}:blankDlv(),
     lines:(b.lines||[]).filter(isGoods).map(l=>({key:uid()+Math.random().toString(36).slice(2,5),item:l.item||null,name:l.name,hsn:l.hsn||"",unit:l.unit||"PCS",qty:l.qty,rate:l.rate,disc:l.disc||0,gst:l.gst})),
     pay:keep?{mode:(b.pay&&b.pay.mode)||"cash",paid:b.pay?b.pay.paid:null}:{mode:"cash",paid:null},
+    showPaidStamp:keep&&showPaidStamp(b),
     note:b.note||"",ref:keep?b.ref:null,refNo:keep?b.refNo||"":"",refType:keep?b.refType||"":"",src:keep?b.src||null:null,rates:!!b.rates,status:keep?b.status:"active",created:keep?b.created:null};
 }
 async function replaceDraft(d){
@@ -2430,7 +2436,7 @@ function invoiceHTML(b){
   if(other)tot.push(["Delivery charges",fmt(other)]);
   if(s.roundoff)tot.push(["Round off",(s.roundoff>0?"+":"−")+fmt(Math.abs(s.roundoff))]);
   const bank=[st.bankName?"Bank: "+st.bankName:"",st.bankAcc?"A/c: "+st.bankAcc:"",st.bankIfsc?"IFSC: "+st.bankIfsc:""].filter(Boolean).join("  ·  ");
-  const pinfo=st.stampOn!==false?paidInfo(b):null;const stampUrl=pinfo?paidSealURL(stampOpts(b,pinfo)):"";const sigOn=st.sigOn!==false&&!!st.sig;
+  const pinfo=showPaidStamp(b)?paidInfo(b):null;const stampUrl=pinfo?paidSealURL(stampOpts(b,pinfo)):"";const sigOn=st.sigOn!==false&&!!st.sig;
   const qrUri=billQrUri(b,bal);const wide=logoWide(st);
   const qr=qrUri?qrSvg(qrUri,96):"";
   const meta=[[isPI?"Proforma no.":isQ?"Quotation no.":(gstOn?"Invoice no.":"Bill no."),'<span class="mono">'+esc(b.no)+"</span>"],["Date",esc(dmy(b.date))]];
@@ -2493,6 +2499,8 @@ function receiptHTML(b){
   const paid=num(b.pay&&b.pay.paid);const bal=isQ?0:r2(s.total-paid);const utl=UT_CODES.has(st.state)?"UTGST":"SGST";const qAmt=isPI?num(s.total):bal;
   const title=isPI?"PROFORMA INVOICE":isQ?"QUOTATION":(mode==="composition"?"BILL OF SUPPLY":mode==="none"?"BILL":"TAX INVOICE");
   const qrUri=billQrUri(b,bal);const wide=logoWide(st);
+  const pinfo=b.showPaidStamp===true?paidInfo(b):null;
+  const stampUrl=pinfo?paidSealURL(stampOpts(b,pinfo)):"";
   return `<div class="rcpt ${num(st.thermalWidth)===58?"w58":""}">
   ${st.logo?`<img class="r-logo${wide?"":" sq"}" src="${esc(st.logo)}" alt="${esc(st.shopName||"")}">`:""}
   ${wide?"":`<div class="c big">${esc(st.shopName||"")}</div>`}
@@ -2515,6 +2523,7 @@ function receiptHTML(b){
   <div class="r big"><span>TOTAL</span><span>₹${fmt(s.total)}</span></div>
   ${!isQ?`<div class="r"><span>Paid${paid>0?" ("+esc(PAY_LABEL[b.pay.mode]||"Cash")+")":""}</span><span>${fmt(paid)}</span></div>${bal>0.009?`<div class="r b"><span>Balance due</span><span>${fmt(bal)}</span></div>`:""}`:""}
   ${qrUri&&typeof window.qrcode==="function"?`<div class="qr-r">${qrSvg(qrUri,118)}<div>${qAmt>0.009?"Scan to pay ₹"+fmt(qAmt):"Scan &amp; pay by UPI"}</div><div class="sm">${esc(st.upi)}</div></div>`:""}
+  ${stampUrl?`<img class="r-stamp" src="${stampUrl}" alt="Paid">`:""}
   <hr><div class="c">${esc(st.footer||"Thank you!")}</div></div>`;
 }
 function printBill(b,size){
@@ -2597,6 +2606,9 @@ function paidSealURL(o){
 }
 /* Webfont may load after the first stamp is drawn: drop cached stamps so later ones use it */
 if(document.fonts&&document.fonts.load)document.fonts.load('700 40px "IBM Plex Sans"').then(()=>stampCache.clear(),()=>{});
+function showPaidStamp(b){
+  return b.showPaidStamp??(S.settings.stampOn!==false);
+}
 const stampDate=iso=>{const p=String(iso||"").split("-");return p.length===3?p[2]+" "+MON[(+p[1]||1)-1]+" "+p[0]:"";};
 /* Is this bill fully paid now, and when? Paid at billing: the bill date and mode. Udhaar paid later: the payment that
    cleared it, found the way the udhaar ledger settles (opening balance first, then the oldest bills). */
@@ -2818,7 +2830,7 @@ async function pdfBill(b,opts){
     const tv={qty:sameUnit?fq(s.qty)+" "+goods[0].unit:"",gross:showD?fmt(sumBy(LV,v=>v.amt)):"",da:showD?fmt(sumBy(LV,v=>v.da)):"",taxable:fmt(s.taxable),cgst:fmt(s.cgst),sgst:fmt(s.sgst),igst:fmt(s.igst),amount:fmt(r2(s.total-s.roundoff-other))};
     for(const c of cols)if(tv[c.k])txt(tv[c.k],cellX(c),y+4,{align:c.a});
     y+=11;
-    const pinfo=st.stampOn!==false?paidInfo(b):null;const sigOk=st.sigOn!==false&&!!st.sig&&num(st.sigW)>0&&num(st.sigH)>0;
+    const pinfo=showPaidStamp(b)?paidInfo(b):null;const sigOk=st.sigOn!==false&&!!st.sig&&num(st.sigW)>0&&num(st.sigH)>0;
     const qrOn=!!billQrUri(b,bal)&&typeof window.qrcode==="function";
     /* Room for the totals, QR, signature and stamp; if they do not fit, the bottom part starts on a new page */
     if(y+41+(qrOn?29:0)+(sigOk?26:22)+(pinfo?7:0)>H-M-8){doc.addPage();y=M+2;}
@@ -3325,7 +3337,7 @@ VIEWS.setup=function(el){
               <label class="check span2"><input type="checkbox" id="sWm" data-k="watermark" ${F.watermark!==false?"checked":""}> Light M-logo watermark in the middle of A4 bills and PDFs</label>
         <div class="field span2"><span class="lbl">Signature</span><div class="logo-row"><div class="logo-prev sig-prev" id="sigPrev">${F.sig?`<img src="${esc(F.sig)}" alt="Signature">`:"No signature"}</div>${ro?"":`<label class="btn btn-sm file-btn">Upload signature<input type="file" id="sSig" accept="image/*" hidden></label><button type="button" class="btn btn-sm btn-ghost" id="sSigDel" ${F.sig?"":"hidden"}>Remove</button>`}</div><span class="hint">A photo of the signature on plain paper works. The paper and shadows are removed automatically.</span></div>
         <label class="check span2"><input type="checkbox" id="sSigOn" data-k="sigOn" ${F.sigOn!==false?"checked":""}> Print the signature above "Authorised signatory" on bills and PDFs</label>
-        <label class="check span2"><input type="checkbox" id="sStampOn" data-k="stampOn" ${F.stampOn!==false?"checked":""}> Round PAID stamp on fully paid bills</label>
+        <label class="check span2"><input type="checkbox" id="sStampOn" data-k="stampOn" ${F.stampOn!==false?"checked":""}> Round PAID stamp on older bills without a saved preference</label>
         <div class="field span2"><label for="sStampPlace">Place on the PAID stamp</label><input class="in" id="sStampPlace" data-k="stampPlace" value="${esc(F.stampPlace||"")}" maxlength="28"><span class="hint">Printed along the bottom of the stamp, under PAID</span></div>
       </div></section>
     <section class="card"><div class="card-head"><h2>GST</h2>${lockNote}</div>
